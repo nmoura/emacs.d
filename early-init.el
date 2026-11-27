@@ -10,3 +10,8 @@
       use-short-answers t)
 
 (add-to-list 'initial-frame-alist '(fullscreen . maximized))
+
+;; distribution files in /usr/share/emacs/site-lisp are loaded as source
+;; before init.el and predate the Emacs 31 cookie check. They are
+;; RPM-owned, so suppress the warning instead of editing them.
+(setq warning-suppress-types '((files missing-lexbind-cookie)))

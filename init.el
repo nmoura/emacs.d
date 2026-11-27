@@ -5,16 +5,11 @@
 
 (defvar package-list
       '(
-        ansible
-        ansible-doc
-        ansible-vault
-        consult
-        corfu
         display-line-numbers
         ef-themes
         elfeed-org
         fontaine
-        gptel
+        git-timemachine
         helpful
         magit
         markdown-mode
@@ -22,7 +17,9 @@
         org-drill
         org-roam
         org-super-agenda
+        pdf-tools
         spacious-padding
+        switch-window
         vertico
         vterm
         yascroll)
@@ -122,31 +119,6 @@
 (add-to-list 'exec-path (expand-file-name "~/.local/bin"))
 (setenv "PATH" (concat (expand-file-name "~/.local/bin") ":" (getenv "PATH")))
 
-(use-package ansible
-  :hook (yaml-ts-mode . ansible))
-
-(use-package ansible-doc                               ; unmantained since 2016, need to test
-  :hook (ansible . ansible-doc-mode)
-  :bind (:map ansible-doc-mode-map
-              ("C-c ?" . ansible-doc)))
-
-;(use-package ansible-vault
-;  :config
-;  (setq ansible-vault-password-file "~/.vault_pass"))  ; or point to a script
-
-(use-package corfu
-  :custom
-  (corfu-auto t)
-  (corfu-auto-delay 0.2)
-  (corfu-auto-prefix 2)
-  (corfu-cycle t)
-  :hook
-  (prog-mode . corfu-mode)
-  (yaml-ts-mode . corfu-mode)
-  :init
-  ;; do NOT call global-corfu-mode
-  )
-
 ;; Line numbers on the side of the window
 (use-package display-line-numbers
   :ensure nil
@@ -172,16 +144,16 @@
 (setq fontaine-presets
       '((small
          :default-family "Aporetic Serif Mono"
-         :default-height 150
+         :default-height 120
          :variable-pitch-family "Aporetic Sans")
         (regular) ; like this it uses all the fallback values and is named `regular'
         (medium
          :default-weight semilight
-         :default-height 180
+         :default-height 140
          :bold-weight extrabold)
         (large
          :inherit medium
-         :default-height 200)
+         :default-height 180)
         (presentation
          :default-height 220)
         (t
@@ -190,7 +162,7 @@
          ;; <https://protesilaos.com/emacs/fontaine>.
          :default-family "Aporetic Sans Mono"
          :default-weight regular
-         :default-height 180
+         :default-height 150
 
          :fixed-pitch-family nil ; falls back to :default-family
          :fixed-pitch-weight nil ; falls back to :default-weight
@@ -238,7 +210,7 @@
 
 ;; Set the last preset or fall back to desired style from `fontaine-presets'
 ;; (the `regular' in this case).
-(fontaine-set-preset (or (fontaine-restore-latest-preset) 'large))
+(fontaine-set-preset (or (fontaine-restore-latest-preset) 'regular))
 
 ;; Persist the latest font preset when closing/starting Emacs and
 ;; while switching between themes.
@@ -306,14 +278,9 @@
 (add-to-list 'eglot-server-programs '((yaml-mode yaml-ts-mode) . ("ansible-language-server" "--stdio")))
 (add-to-list 'eglot-server-programs '((python-mode python-ts-mode) . ("basedpyright-langserver" "--stdio")))
 
-;; Suppress ALS capability registration warning - https://github.com/microsoft/vscode-languageserver-node/issues/713
-;; not working
-;; (add-to-list 'eglot-ignored-server-capabilities "workspace/didChangeConfiguration")
-
 ;; Hooks
 (add-hook 'c-mode-hook 'eglot-ensure)
 (add-hook 'c++-mode-hook 'eglot-ensure)
-(add-hook 'yaml-ts-mode-hook 'eglot-ensure)
 (add-hook 'python-ts-mode-hook 'eglot-ensure)
 
 ;; Load elfeed-org
@@ -522,13 +489,33 @@
 ;; Set a key binding if you need to toggle spacious padding.
 (define-key global-map (kbd "<f8>") #'spacious-padding-mode)
 
-(use-package yaml-ts-mode
-  :mode ("\\.ya?ml\\'" . yaml-ts-mode))
+(use-package switch-window
+  :straight t
+  :config
+  (setq switch-window-threshold 3)
+  :bind
+  ("C-x o"     . 'switch-window)
+  ("C-x 1"     . 'switch-window-then-maximize)
+  ("C-x 2"     . 'switch-window-then-split-below)
+  ("C-x 3"     . 'switch-window-then-split-right)
+  ("C-x 0"     . 'switch-window-then-delete)
+  ("C-x 4 d"   . 'switch-window-then-dired)
+  ("C-x 4 f"   . 'switch-window-then-find-file)
+  ("C-x 4 m"   . 'switch-window-then-compose-mail)
+  ("C-x 4 r"   . 'switch-window-then-find-file-read-only)
+  ("C-x 4 C-f" . 'switch-window-then-find-file)
+  ("C-x 4 C-o" . 'switch-window-then-display-buffer)
+  ("C-x 4 0"   . 'switch-window-then-kill-buffer))
 
-(setq-default eglot-workspace-configuration
-              '(:ansible
-                (:ansibleLint (:enabled t)
-                 :python (:interpreterPath "/home/nilton/.local/share/pipx/venvs/ansible-dev-tools/bin/python"))))
+(use-package pdf-tools
+  ;; https://github.com/jwiegley/use-package#magic-handlers
+  :straight t  :config
+  (pdf-tools-install :no-query)
+  (setq pdf-view-resize-factor 1.05))
+
+(use-package git-timemachine
+  :straight t
+  :after magit)
 
   (add-hook 'emacs-startup-hook (lambda () (mu4e t)))
   (with-eval-after-load 'mu4e
