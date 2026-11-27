@@ -490,7 +490,6 @@
 (define-key global-map (kbd "<f8>") #'spacious-padding-mode)
 
 (use-package switch-window
-  :straight t
   :config
   (setq switch-window-threshold 3)
   :bind
@@ -508,13 +507,11 @@
   ("C-x 4 0"   . 'switch-window-then-kill-buffer))
 
 (use-package pdf-tools
-  ;; https://github.com/jwiegley/use-package#magic-handlers
-  :straight t  :config
+  :config
   (pdf-tools-install :no-query)
   (setq pdf-view-resize-factor 1.05))
 
 (use-package git-timemachine
-  :straight t
   :after magit)
 
   (add-hook 'emacs-startup-hook (lambda () (mu4e t)))
