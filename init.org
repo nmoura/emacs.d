@@ -24,6 +24,15 @@ It has optimizations for the Emacs startup such as inhibiting startup screen or 
 ;; before init.el and predate the Emacs 31 cookie check. They are
 ;; RPM-owned, so suppress the warning instead of editing them.
 (setq warning-suppress-types '((files missing-lexbind-cookie)))
+
+;; while emacs 31 for macOS when running macOS 27 isn't built
+;; against a fixed libgccjit, this workaround is needed for it
+;; to compile .el files natively rather than falling back to
+;; byte-compiled code
+(when (eq system-type 'darwin)
+  (setenv "MACOSX_DEPLOYMENT_TARGET"
+          (or (getenv "MACOSX_DEPLOYMENT_TARGET")
+              (string-trim (shell-command-to-string "sw_vers -productVersion")))))
 #+end_src
 
 * Packages' installation
