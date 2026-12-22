@@ -14,10 +14,14 @@
         magit
         markdown-mode
         orderless
+        org-contacts
         org-drill
         org-roam
         org-super-agenda
-        pdf-tools
+        pdf-tools         ;; to do not need to compile the epdinfo, install the deps
+                          ;; prior to the installation of the package
+                          ;; sudo dnf install autoconf automake gcc libpng-devel make \
+                          ;; poppler-devel poppler-glib-devel zlib-devel pkgconf
         spacious-padding
         switch-window
         vertico
@@ -97,22 +101,6 @@
   :group 'my)
 (defcustom mypersonal (my/path :gtd "personal.org")
   "Path to the personal org file"
-  :type 'file
-  :group 'my)
-(defcustom mywork (my/path :gtd "work.org")
-  "Path to the work org file"
-  :type 'file
-  :group 'my)
-(defcustom myprojects (my/path :gtd "projects.org")
-  "Path to the projects org file"
-  :type 'file
-  :group 'my)
-(defcustom myjournal (my/path :gtd "journal.org")
-  "Path to the journal org file"
-  :type 'file
-  :group 'my)
-(defcustom mymasters (my/path :gtd "masters.org")
-  "Path to the masters org file"
   :type 'file
   :group 'my)
 
@@ -395,13 +383,10 @@
 
 (setq org-confirm-babel-evaluate nil) ; remove the need for confirmation when evaluating code with Babel
 
-(setq org-capture-templates
-      '(("t" "Todo" entry (file+headline myinbox "Inbox")
-         "* TODO %?\n")
-        ("m" "Master's Todo" entry (file+headline mymasters "Masters Inbox")
-         "* TODO %?\n")
-        ("j" "Journal" entry (file+olp+datetree myjournal)
-         "* %?\nEntered on %U\n  %i\n  %a")))
+(with-eval-after-load 'org-capture
+  (add-to-list 'org-capture-templates
+      '("t" "Todo (inbox)" entry (file+headline myinbox "Inbox")
+         "* TODO %?\n:PROPERTIES:\n:CREATED: %U\n:END:")))
 
 (add-hook 'org-mode-hook (lambda () (setq indent-tabs-mode nil)))
 
@@ -415,12 +400,10 @@
 ;;(setq org-agenda-skip-deadline-if-done t)
 ;;(setq org-agenda-skip-scheduled-if-deadline-is-shown t)
 
-(setq org-agenda-files (list myinbox mypersonal mywork myprojects mymasters))
+(setq org-agenda-files (list myinbox mypersonal))
 
-(setq org-refile-targets '((nil :maxlevel . 1)
-                           (mypersonal :maxlevel . 1)
-                           (mywork :maxlevel . 1)
-                           ))
+;(setq org-refile-targets '((nil :maxlevel . 1)
+;                           ))
 
 (setq org-archive-location "~/org/gtd/archive.org::* From %s")
 
@@ -433,8 +416,7 @@
   (setq org-agenda-custom-commands
         '(("u" "Super view"
            ((agenda "" ((org-super-agenda-groups
-                         '(
-                           (:name "Important"
+                         '((:name "Important"
                                   :priority>= "B"
                                   :order 0)
                            (:name "Personal Habits"
@@ -452,8 +434,19 @@
                                   :order 40)
                            (:name "Future"
                                   :scheduled future
-                                  :order 50)
-                           )))))))))
+                                  :order 50)))))
+            (agenda "" ((org-agenda-overriding-header "Anniversaries")
+                        (org-agenda-files '("~/org/contacts.org"))
+                        (org-agenda-entry-types '(:sexp))
+                        (org-agenda-span 7)
+                        (org-agenda-start-day nil)
+                        (org-agenda-start-on-weekday nil)
+                        (org-agenda-show-all-dates nil)
+                        (org-agenda-use-time-grid nil)
+                        (org-agenda-include-diary nil)
+                        (org-agenda-prefix-format '((agenda . "  ")))
+                        (org-agenda-format-date "%a %d/%m")
+                        (org-super-agenda-groups nil))))))))
 
 (use-package orderless
   :ensure t
@@ -513,6 +506,72 @@
 
 (use-package git-timemachine
   :after magit)
+
+(use-package org-contacts
+  :after org
+  :custom
+  (org-contacts-files '("~/org/contacts.org"))
+  (org-contacts-birthday-format "%l"))
+
+(require 'calendar)
+(require 'seq)
+
+(defun my/org-contacts--read (prompt)
+  "read a string; returns nil if empty. escape % to org-capture"
+  (let ((s (string-trim (read-string prompt))))
+    (unless (string-empty-p s)
+      (replace-regexp-in-string "%" "\\%" s t t))))
+
+(defun my/org-contacts--read-birthday ()
+  "reads dd/mm or dd/mm/aaaa and returns AAAA-MM-DD. without year, uses 1904"
+  (let (result)
+    (while (not result)
+      (let ((s (string-trim
+                (read-string "Anniversary (DD/MM or DD/MM/AAAA): "))))
+        (if (string-empty-p s)
+            (setq result 'skip)
+          (if (string-match
+               "\\`\\([0-9]\\{1,2\\}\\)/\\([0-9]\\{1,2\\}\\)\\(?:/\\([0-9]\\{4\\}\\)\\)?\\'" s)
+              (let ((d (string-to-number (match-string 1 s)))
+                    (m (string-to-number (match-string 2 s)))
+                    (y (if (match-string 3 s)
+                           (string-to-number (match-string 3 s))
+                         1904)))
+                (if (calendar-date-is-valid-p (list m d y))
+                    (setq result (format "%04d-%02d-%02d" y m d))
+                  (message "inexistent date: %s" s)
+                  (sit-for 1.5)))
+            (message "invalid format: %s" s)
+            (sit-for 1.5)))))
+    (unless (eq result 'skip) result)))
+
+(defun my/org-contacts-capture-template ()
+  "mount the entry of the contact only with the filled fields"
+  (let* ((name (or (my/org-contacts--read "Nome: ")
+                   (user-error "O nome é obrigatório")))
+         (props (seq-filter
+                 #'cdr
+                 (list (cons "EMAIL"    (my/org-contacts--read "Email: "))
+                       (cons "PHONE"    (my/org-contacts--read "Telephone: "))
+                       (cons "BIRTHDAY" (my/org-contacts--read-birthday))
+                       (cons "NICKNAME" (my/org-contacts--read "Nickname: "))
+                       (cons "ADDRESS"  (my/org-contacts--read "Address: "))
+                       (cons "NOTE"     (my/org-contacts--read "Note: "))))))
+    (concat "* " name "\n"
+            (when props
+              (concat ":PROPERTIES:\n"
+                      (mapconcat (lambda (p)
+                                   (format ":%-9s %s" (concat (car p) ":") (cdr p)))
+                                 props "\n")
+                      "\n:END:\n"))
+            "%?")))
+
+(with-eval-after-load 'org-capture
+  (add-to-list 'org-capture-templates
+               '("c" "Contato" entry
+                 (file+headline "~/org/contacts.org" "Contacts")
+                 (function my/org-contacts-capture-template)
+                 :empty-lines 0)))
 
   (add-hook 'emacs-startup-hook (lambda () (mu4e t)))
   (with-eval-after-load 'mu4e
