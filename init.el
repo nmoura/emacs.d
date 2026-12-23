@@ -12,6 +12,7 @@
         git-timemachine
         helpful
         magit
+        marginalia
         markdown-mode
         orderless
         org-contacts
@@ -101,6 +102,18 @@
   :group 'my)
 (defcustom mypersonal (my/path :gtd "personal.org")
   "Path to the personal org file"
+  :type 'file
+  :group 'my)
+(defcustom mywork (my/path :gtd "work.org")
+  "Path to the work org file"
+  :type 'file
+  :group 'my)
+(defcustom mymasters (my/path :gtd "masters.org")
+  "Path to the master's org file"
+  :type 'file
+  :group 'my)
+(defcustom mysomeday (my/path :gtd "someday.org")
+  "Path to the someday/maybe org file"
   :type 'file
   :group 'my)
 
@@ -400,10 +413,25 @@
 ;;(setq org-agenda-skip-deadline-if-done t)
 ;;(setq org-agenda-skip-scheduled-if-deadline-is-shown t)
 
-(setq org-agenda-files (list myinbox mypersonal))
+(setq org-agenda-files (list myinbox mywork mymasters mypersonal))
 
-;(setq org-refile-targets '((nil :maxlevel . 1)
-;                           ))
+(setq org-refile-targets
+      `(((,mywork ,mymasters ,mypersonal) :maxlevel . 2)
+        (,mysomeday :maxlevel . 1)))
+
+(setq org-refile-use-outline-path 'file
+      org-outline-path-complete-in-steps nil
+      org-refile-allow-creating-parent-nodes 'confirm)
+
+(defun my/refile-target-p ()
+  "Accept only headings without a TODO keyword as refile targets."
+  (not (org-get-todo-state)))
+(setq org-refile-target-verify-function #'my/refile-target-p)
+
+(defun my/save-after-refile (&rest _)
+  "Save all org buffers after a refile."
+  (org-save-all-org-buffers))
+(advice-add 'org-refile :after #'my/save-after-refile)
 
 (setq org-archive-location "~/org/gtd/archive.org::* From %s")
 
@@ -454,6 +482,8 @@
   (setq completion-styles '(orderless basic)))
 
 (vertico-mode)
+
+(marginalia-mode 1)
 
 (require 'spacious-padding)
 
