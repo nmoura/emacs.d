@@ -84,7 +84,8 @@
   (list :emacs    "~/.emacs.d"
         :org      org-directory
         :gtd      (expand-file-name "gtd" org-directory)
-        :personal (expand-file-name "personal" org-directory))
+        :personal (expand-file-name "personal" org-directory)
+        :redhat   "~/org-redhat/gtd")
     "Plist of path aliases for ease of usage."
   :type '(plist :key-type symbol :value-type directory)
   :group 'my)
@@ -104,7 +105,7 @@
   "Path to the personal org file"
   :type 'file
   :group 'my)
-(defcustom mywork (my/path :gtd "work.org")
+(defcustom mywork (my/path :redhat "work.org")
   "Path to the work org file"
   :type 'file
   :group 'my)
@@ -116,6 +117,15 @@
   "Path to the someday/maybe org file"
   :type 'file
   :group 'my)
+(defcustom myworkinbox (my/path :redhat "inbox.org")
+  "Path to the work inbox org file"
+  :type 'file
+  :group 'my)
+
+(defvar my/work-machine-p (file-directory-p (my/path :redhat))
+  "Non-nil when this machine has the Red Hat org directory.")
+(defvar my/capture-inbox (if my/work-machine-p myworkinbox myinbox)
+  "Inbox that receives captures on this machine.")
 
 (add-to-list 'exec-path (expand-file-name "~/.local/bin"))
 (setenv "PATH" (concat (expand-file-name "~/.local/bin") ":" (getenv "PATH")))
@@ -304,48 +314,48 @@
 (setq gdb-display-io-nopopup t)
 (setq gdb-non-stop-setting nil)
 
-  (when (eq system-type 'darwin)
-    (add-to-list 'load-path "/opt/homebrew/share/emacs/site-lisp/mu/mu4e/"))
-  (use-package mu4e
-    :ensure nil
-    :commands (mu4e mu4e-headers-search)
-    :config
-    (setq mu4e-maildir "~/Maildir"
-          mu4e-get-mail-command "mbsync alerts"
-          mu4e-update-interval 300
-          mu4e-change-filenames-when-moving t
-          mail-user-agent 'mu4e)
+(when (eq system-type 'darwin)
+  (add-to-list 'load-path "/opt/homebrew/share/emacs/site-lisp/mu/mu4e/"))
+(use-package mu4e
+  :ensure nil
+  :commands (mu4e mu4e-headers-search)
+  :config
+  (setq mu4e-maildir "~/Maildir"
+        mu4e-get-mail-command "mbsync alerts"
+        mu4e-update-interval 300
+        mu4e-change-filenames-when-moving t
+        mail-user-agent 'mu4e)
 
-    ;; alerts bookmark + shortcut
-    (add-to-list 'mu4e-bookmarks
-                 '(:name "Unread alerts"
-                         :query "maildir:/alerts/INBOX AND flag:unread"
-                         :key ?a))
-    (add-to-list 'mu4e-maildir-shortcuts '("/alerts/INBOX" . ?A)))
+  ;; alerts bookmark + shortcut
+  (add-to-list 'mu4e-bookmarks
+               '(:name "Unread alerts"
+                       :query "maildir:/alerts/INBOX AND flag:unread"
+                       :key ?a))
+  (add-to-list 'mu4e-maildir-shortcuts '("/alerts/INBOX" . ?A)))
 
-  ;; Unread-alerts indicator (mode line)
-  (defvar my/alerts-mode-line-string ""
-    "Cached mode-line segment for unread pi-main alerts.")
-  (put 'my/alerts-mode-line-string 'risky-local-variable t)
+;; Unread-alerts indicator (mode line)
+(defvar my/alerts-mode-line-string ""
+  "Cached mode-line segment for unread pi-main alerts.")
+(put 'my/alerts-mode-line-string 'risky-local-variable t)
 
-  (defun my/alerts-refresh-count ()
-    "Recount unread alerts (read-only mu query) and refresh the mode line."
-    (interactive)
-    (let ((n (with-temp-buffer
-               (if (zerop (call-process "mu" nil t nil
-                                        "find" "maildir:/alerts/INBOX" "flag:unread"))
-                   (count-lines (point-min) (point-max))
-                 0))))
-      (setq my/alerts-mode-line-string
-            (if (> n 0)
-                (propertize (format " ✉%d" n)
-                            'face 'mode-line-emphasis
-                            'help-echo "Unread pi-main alerts")
-              ""))
-      (force-mode-line-update t)
-      n))
+(defun my/alerts-refresh-count ()
+  "Recount unread alerts (read-only mu query) and refresh the mode line."
+  (interactive)
+  (let ((n (with-temp-buffer
+             (if (zerop (call-process "mu" nil t nil
+                                      "find" "maildir:/alerts/INBOX" "flag:unread"))
+                 (count-lines (point-min) (point-max))
+               0))))
+    (setq my/alerts-mode-line-string
+          (if (> n 0)
+              (propertize (format " ✉%d" n)
+                          'face 'mode-line-emphasis
+                          'help-echo "Unread pi-main alerts")
+            ""))
+    (force-mode-line-update t)
+    n))
 
-  (add-to-list 'global-mode-string 'my/alerts-mode-line-string t)
+(add-to-list 'global-mode-string 'my/alerts-mode-line-string t)
 
 (defun my/org-mode-setup ()
   (org-indent-mode)       ; prefixes text lines with virtual spaces to vertically
@@ -398,7 +408,7 @@
 
 (with-eval-after-load 'org-capture
   (add-to-list 'org-capture-templates
-      '("t" "Todo (inbox)" entry (file+headline myinbox "Inbox")
+      '("t" "Todo (inbox)" entry (file+headline my/capture-inbox "Inbox")
          "* TODO %?\n:PROPERTIES:\n:CREATED: %U\n:END:")))
 
 (add-hook 'org-mode-hook (lambda () (setq indent-tabs-mode nil)))
@@ -413,10 +423,14 @@
 ;;(setq org-agenda-skip-deadline-if-done t)
 ;;(setq org-agenda-skip-scheduled-if-deadline-is-shown t)
 
-(setq org-agenda-files (list myinbox mywork mymasters mypersonal))
+(setq org-agenda-files
+      (append (list myinbox mymasters mypersonal)
+              (when my/work-machine-p (list myworkinbox mywork))))
 
 (setq org-refile-targets
-      `(((,mywork ,mymasters ,mypersonal) :maxlevel . 2)
+      `(((,mymasters ,mypersonal
+          ,@(when my/work-machine-p (list mywork)))
+         :maxlevel . 2)
         (,mysomeday :maxlevel . 1)))
 
 (setq org-refile-use-outline-path 'file
@@ -433,7 +447,9 @@
   (org-save-all-org-buffers))
 (advice-add 'org-refile :after #'my/save-after-refile)
 
-(setq org-archive-location "~/org/gtd/archive.org::* From %s")
+(setq org-archive-location "archive.org::* From %s")
+
+(advice-add 'org-archive-subtree :after #'my/save-after-refile)
 
 (use-package org-super-agenda
   :config
@@ -603,12 +619,12 @@
                  (function my/org-contacts-capture-template)
                  :empty-lines 0)))
 
-  (add-hook 'emacs-startup-hook (lambda () (mu4e t)))
-  (with-eval-after-load 'mu4e
-    (add-hook 'mu4e-index-updated-hook #'my/alerts-refresh-count))
-  (run-with-timer 30 300 #'my/alerts-refresh-count)
+(add-hook 'emacs-startup-hook (lambda () (mu4e t)))
+(with-eval-after-load 'mu4e
+  (add-hook 'mu4e-index-updated-hook #'my/alerts-refresh-count))
+(run-with-timer 30 300 #'my/alerts-refresh-count)
 
-  (add-hook 'emacs-startup-hook
-            (lambda ()
-              (org-agenda nil "u")
-              (delete-other-windows)))
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (org-agenda nil "u")
+            (delete-other-windows)))

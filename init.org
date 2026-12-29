@@ -145,7 +145,8 @@ It creates a list of aliase paths for ease of usage. They are first used by the 
   (list :emacs    "~/.emacs.d"
         :org      org-directory
         :gtd      (expand-file-name "gtd" org-directory)
-        :personal (expand-file-name "personal" org-directory))
+        :personal (expand-file-name "personal" org-directory)
+        :redhat   "~/org-redhat/gtd")
     "Plist of path aliases for ease of usage."
   :type '(plist :key-type symbol :value-type directory)
   :group 'my)
@@ -175,7 +176,7 @@ The ~my/path~ function can be used elsewhere to easily reference to pre-defined 
   "Path to the personal org file"
   :type 'file
   :group 'my)
-(defcustom mywork (my/path :gtd "work.org")
+(defcustom mywork (my/path :redhat "work.org")
   "Path to the work org file"
   :type 'file
   :group 'my)
@@ -187,6 +188,15 @@ The ~my/path~ function can be used elsewhere to easily reference to pre-defined 
   "Path to the someday/maybe org file"
   :type 'file
   :group 'my)
+(defcustom myworkinbox (my/path :redhat "inbox.org")
+  "Path to the work inbox org file"
+  :type 'file
+  :group 'my)
+
+(defvar my/work-machine-p (file-directory-p (my/path :redhat))
+  "Non-nil when this machine has the Red Hat org directory.")
+(defvar my/capture-inbox (if my/work-machine-p myworkinbox myinbox)
+  "Inbox that receives captures on this machine.")
 #+end_src
 
 ** local/bin
@@ -517,7 +527,7 @@ I want to try this. Need to replace my notebook with another one to run *nix. ht
 
 (with-eval-after-load 'org-capture
   (add-to-list 'org-capture-templates
-      '("t" "Todo (inbox)" entry (file+headline myinbox "Inbox")
+      '("t" "Todo (inbox)" entry (file+headline my/capture-inbox "Inbox")
          "* TODO %?\n:PROPERTIES:\n:CREATED: %U\n:END:")))
 
 (add-hook 'org-mode-hook (lambda () (setq indent-tabs-mode nil)))
@@ -541,10 +551,14 @@ Some org configuration like org-agenda-files and org-refile-targets are configur
 ;;(setq org-agenda-skip-deadline-if-done t)
 ;;(setq org-agenda-skip-scheduled-if-deadline-is-shown t)
 
-(setq org-agenda-files (list myinbox mywork mymasters mypersonal))
+(setq org-agenda-files
+      (append (list myinbox mymasters mypersonal)
+              (when my/work-machine-p (list myworkinbox mywork))))
 
 (setq org-refile-targets
-      `(((,mywork ,mymasters ,mypersonal) :maxlevel . 2)
+      `(((,mymasters ,mypersonal
+          ,@(when my/work-machine-p (list mywork)))
+         :maxlevel . 2)
         (,mysomeday :maxlevel . 1)))
 
 (setq org-refile-use-outline-path 'file
@@ -561,7 +575,7 @@ Some org configuration like org-agenda-files and org-refile-targets are configur
   (org-save-all-org-buffers))
 (advice-add 'org-refile :after #'my/save-after-refile)
 
-(setq org-archive-location "~/org/gtd/archive.org::* From %s")
+(setq org-archive-location "archive.org::* From %s")
 
 (advice-add 'org-archive-subtree :after #'my/save-after-refile)
 
