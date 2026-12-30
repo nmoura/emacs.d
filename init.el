@@ -101,6 +101,10 @@
   "Path to the inbox org file"
   :type 'file
   :group 'my)
+(defcustom myphoneinbox (my/path :gtd "inbox-smartphone.org")
+  "Path to the inbox written by the phone"
+  :type 'file
+  :group 'my)
 (defcustom mypersonal (my/path :gtd "personal.org")
   "Path to the personal org file"
   :type 'file
@@ -483,7 +487,8 @@
 (setq org-agenda-todo-ignore-scheduled 'all)
 (defun my/unprocessed-files ()
   "Return the existing files whose TODO items still need processing."
-  (seq-filter #'file-exists-p (list myinbox myworkinbox mymeetings)))
+  (seq-filter #'file-exists-p
+              (list myinbox myphoneinbox myworkinbox mymeetings)))
 
 (use-package org-super-agenda
   :config
@@ -519,6 +524,7 @@
                           (org-agenda-todo-ignore-scheduled nil)
                           (org-super-agenda-groups nil)))
             (todo "TODO" ((org-agenda-overriding-header "To process")
+                          (org-agenda-todo-ignore-scheduled nil)
                           (org-agenda-files (my/unprocessed-files))
                           (org-super-agenda-groups nil)))
             (agenda "" ((org-agenda-overriding-header "Anniversaries")
