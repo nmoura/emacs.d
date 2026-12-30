@@ -192,6 +192,10 @@ The ~my/path~ function can be used elsewhere to easily reference to pre-defined 
   "Path to the work inbox org file"
   :type 'file
   :group 'my)
+(defcustom mymeetings (my/path :redhat "meetings.org")
+  "Path to the work meetings org file"
+  :type 'file
+  :group 'my)
 
 (defvar my/work-machine-p (file-directory-p (my/path :redhat))
   "Non-nil when this machine has the Red Hat org directory.")
@@ -493,7 +497,7 @@ I want to try this. Need to replace my notebook with another one to run *nix. ht
   (setq org-src-preserve-indentation t)     ; here and next line: preserve indentation
   (setq org-edit-src-content-indentation 0) ; on org tangled files
   (setq org-todo-keywords
-        '((sequence "TODO(t)" "WAIT(w!)" "|" "CANCEL(c!)" "DONE(d!)")))
+        '((sequence "TODO(t)" "NEXT(n)" "WAIT(w@)" "|" "DONE(d!)" "CANCEL(c@)")))
 
   ;;(setq org-hide-emphasis-markers t)
 
@@ -529,6 +533,14 @@ I want to try this. Need to replace my notebook with another one to run *nix. ht
   (add-to-list 'org-capture-templates
       '("t" "Todo (inbox)" entry (file+headline my/capture-inbox "Inbox")
          "* TODO %?\n:PROPERTIES:\n:CREATED: %U\n:END:")))
+
+(when my/work-machine-p
+  (with-eval-after-load 'org-capture
+    (add-to-list 'org-capture-templates
+                 '("m" "Meeting" entry (file+olp+datetree mymeetings)
+                   "* %<%H:%M> %^{Title} %^g\n- Participants :: %^{Participants}\n- Notes ::\n"
+                   :immediate-finish t
+                   :jump-to-captured t))))
 
 (add-hook 'org-mode-hook (lambda () (setq indent-tabs-mode nil)))
 #+end_src
@@ -575,9 +587,31 @@ Some org configuration like org-agenda-files and org-refile-targets are configur
   (org-save-all-org-buffers))
 (advice-add 'org-refile :after #'my/save-after-refile)
 
-(setq org-archive-location "archive.org::* From %s")
+(advice-add 'org-refile :before #'my/link-action-to-meeting)
+(require 'org-id)
+(defun my/link-action-to-meeting (&optional arg &rest _)
+  "Before refiling an action out of a meeting, link it to the meeting."
+  (when (and (null arg)
+             (derived-mode-p 'org-mode)
+             buffer-file-name
+             (file-equal-p buffer-file-name mymeetings)
+             (org-get-todo-state)
+             (not (org-entry-get nil "MEETING")))
+    (let ((link (save-excursion
+                  (when (org-up-heading-safe)
+                    (org-link-make-string
+                     (concat "id:" (org-id-get-create))
+                     (org-get-heading t t t t))))))
+      (when link
+        (org-entry-put nil "MEETING" link)))))
 
+(setq org-archive-location "archive.org::* From %s")
 (advice-add 'org-archive-subtree :after #'my/save-after-refile)
+
+(setq org-agenda-todo-ignore-scheduled 'all)
+(defun my/unprocessed-files ()
+  "Return the existing files whose TODO items still need processing."
+  (seq-filter #'file-exists-p (list myinbox myworkinbox mymeetings)))
 
 (use-package org-super-agenda
   :config
@@ -607,6 +641,14 @@ Some org configuration like org-agenda-files and org-refile-targets are configur
                            (:name "Future"
                                   :scheduled future
                                   :order 50)))))
+            (todo "NEXT" ((org-agenda-overriding-header "Next actions")
+                          (org-super-agenda-groups '((:auto-category t)))))
+            (todo "WAIT" ((org-agenda-overriding-header "Waiting for")
+                          (org-agenda-todo-ignore-scheduled nil)
+                          (org-super-agenda-groups nil)))
+            (todo "TODO" ((org-agenda-overriding-header "To process")
+                          (org-agenda-files (my/unprocessed-files))
+                          (org-super-agenda-groups nil)))
             (agenda "" ((org-agenda-overriding-header "Anniversaries")
                         (org-agenda-files '("~/org/contacts.org"))
                         (org-agenda-entry-types '(:sexp))
@@ -619,7 +661,6 @@ Some org configuration like org-agenda-files and org-refile-targets are configur
                         (org-agenda-prefix-format '((agenda . "  ")))
                         (org-agenda-format-date "%a %d/%m")
                         (org-super-agenda-groups nil))))))))
-
 #+end_src
 ** orderless - out-of-order pattern matching for the minibuffer
 

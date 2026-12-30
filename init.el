@@ -121,6 +121,10 @@
   "Path to the work inbox org file"
   :type 'file
   :group 'my)
+(defcustom mymeetings (my/path :redhat "meetings.org")
+  "Path to the work meetings org file"
+  :type 'file
+  :group 'my)
 
 (defvar my/work-machine-p (file-directory-p (my/path :redhat))
   "Non-nil when this machine has the Red Hat org directory.")
@@ -314,48 +318,48 @@
 (setq gdb-display-io-nopopup t)
 (setq gdb-non-stop-setting nil)
 
-(when (eq system-type 'darwin)
-  (add-to-list 'load-path "/opt/homebrew/share/emacs/site-lisp/mu/mu4e/"))
-(use-package mu4e
-  :ensure nil
-  :commands (mu4e mu4e-headers-search)
-  :config
-  (setq mu4e-maildir "~/Maildir"
-        mu4e-get-mail-command "mbsync alerts"
-        mu4e-update-interval 300
-        mu4e-change-filenames-when-moving t
-        mail-user-agent 'mu4e)
+  (when (eq system-type 'darwin)
+    (add-to-list 'load-path "/opt/homebrew/share/emacs/site-lisp/mu/mu4e/"))
+  (use-package mu4e
+    :ensure nil
+    :commands (mu4e mu4e-headers-search)
+    :config
+    (setq mu4e-maildir "~/Maildir"
+          mu4e-get-mail-command "mbsync alerts"
+          mu4e-update-interval 300
+          mu4e-change-filenames-when-moving t
+          mail-user-agent 'mu4e)
 
-  ;; alerts bookmark + shortcut
-  (add-to-list 'mu4e-bookmarks
-               '(:name "Unread alerts"
-                       :query "maildir:/alerts/INBOX AND flag:unread"
-                       :key ?a))
-  (add-to-list 'mu4e-maildir-shortcuts '("/alerts/INBOX" . ?A)))
+    ;; alerts bookmark + shortcut
+    (add-to-list 'mu4e-bookmarks
+                 '(:name "Unread alerts"
+                         :query "maildir:/alerts/INBOX AND flag:unread"
+                         :key ?a))
+    (add-to-list 'mu4e-maildir-shortcuts '("/alerts/INBOX" . ?A)))
 
-;; Unread-alerts indicator (mode line)
-(defvar my/alerts-mode-line-string ""
-  "Cached mode-line segment for unread pi-main alerts.")
-(put 'my/alerts-mode-line-string 'risky-local-variable t)
+  ;; Unread-alerts indicator (mode line)
+  (defvar my/alerts-mode-line-string ""
+    "Cached mode-line segment for unread pi-main alerts.")
+  (put 'my/alerts-mode-line-string 'risky-local-variable t)
 
-(defun my/alerts-refresh-count ()
-  "Recount unread alerts (read-only mu query) and refresh the mode line."
-  (interactive)
-  (let ((n (with-temp-buffer
-             (if (zerop (call-process "mu" nil t nil
-                                      "find" "maildir:/alerts/INBOX" "flag:unread"))
-                 (count-lines (point-min) (point-max))
-               0))))
-    (setq my/alerts-mode-line-string
-          (if (> n 0)
-              (propertize (format " ✉%d" n)
-                          'face 'mode-line-emphasis
-                          'help-echo "Unread pi-main alerts")
-            ""))
-    (force-mode-line-update t)
-    n))
+  (defun my/alerts-refresh-count ()
+    "Recount unread alerts (read-only mu query) and refresh the mode line."
+    (interactive)
+    (let ((n (with-temp-buffer
+               (if (zerop (call-process "mu" nil t nil
+                                        "find" "maildir:/alerts/INBOX" "flag:unread"))
+                   (count-lines (point-min) (point-max))
+                 0))))
+      (setq my/alerts-mode-line-string
+            (if (> n 0)
+                (propertize (format " ✉%d" n)
+                            'face 'mode-line-emphasis
+                            'help-echo "Unread pi-main alerts")
+              ""))
+      (force-mode-line-update t)
+      n))
 
-(add-to-list 'global-mode-string 'my/alerts-mode-line-string t)
+  (add-to-list 'global-mode-string 'my/alerts-mode-line-string t)
 
 (defun my/org-mode-setup ()
   (org-indent-mode)       ; prefixes text lines with virtual spaces to vertically
@@ -374,7 +378,7 @@
   (setq org-src-preserve-indentation t)     ; here and next line: preserve indentation
   (setq org-edit-src-content-indentation 0) ; on org tangled files
   (setq org-todo-keywords
-        '((sequence "TODO(t)" "WAIT(w!)" "|" "CANCEL(c!)" "DONE(d!)")))
+        '((sequence "TODO(t)" "NEXT(n)" "WAIT(w@)" "|" "DONE(d!)" "CANCEL(c@)")))
 
   ;;(setq org-hide-emphasis-markers t)
 
@@ -410,6 +414,14 @@
   (add-to-list 'org-capture-templates
       '("t" "Todo (inbox)" entry (file+headline my/capture-inbox "Inbox")
          "* TODO %?\n:PROPERTIES:\n:CREATED: %U\n:END:")))
+
+(when my/work-machine-p
+  (with-eval-after-load 'org-capture
+    (add-to-list 'org-capture-templates
+                 '("m" "Meeting" entry (file+olp+datetree mymeetings)
+                   "* %<%H:%M> %^{Title} %^g\n- Participants :: %^{Participants}\n- Notes ::\n"
+                   :immediate-finish t
+                   :jump-to-captured t))))
 
 (add-hook 'org-mode-hook (lambda () (setq indent-tabs-mode nil)))
 
@@ -447,9 +459,31 @@
   (org-save-all-org-buffers))
 (advice-add 'org-refile :after #'my/save-after-refile)
 
-(setq org-archive-location "archive.org::* From %s")
+(advice-add 'org-refile :before #'my/link-action-to-meeting)
+(require 'org-id)
+(defun my/link-action-to-meeting (&optional arg &rest _)
+  "Before refiling an action out of a meeting, link it to the meeting."
+  (when (and (null arg)
+             (derived-mode-p 'org-mode)
+             buffer-file-name
+             (file-equal-p buffer-file-name mymeetings)
+             (org-get-todo-state)
+             (not (org-entry-get nil "MEETING")))
+    (let ((link (save-excursion
+                  (when (org-up-heading-safe)
+                    (org-link-make-string
+                     (concat "id:" (org-id-get-create))
+                     (org-get-heading t t t t))))))
+      (when link
+        (org-entry-put nil "MEETING" link)))))
 
+(setq org-archive-location "archive.org::* From %s")
 (advice-add 'org-archive-subtree :after #'my/save-after-refile)
+
+(setq org-agenda-todo-ignore-scheduled 'all)
+(defun my/unprocessed-files ()
+  "Return the existing files whose TODO items still need processing."
+  (seq-filter #'file-exists-p (list myinbox myworkinbox mymeetings)))
 
 (use-package org-super-agenda
   :config
@@ -479,6 +513,14 @@
                            (:name "Future"
                                   :scheduled future
                                   :order 50)))))
+            (todo "NEXT" ((org-agenda-overriding-header "Next actions")
+                          (org-super-agenda-groups '((:auto-category t)))))
+            (todo "WAIT" ((org-agenda-overriding-header "Waiting for")
+                          (org-agenda-todo-ignore-scheduled nil)
+                          (org-super-agenda-groups nil)))
+            (todo "TODO" ((org-agenda-overriding-header "To process")
+                          (org-agenda-files (my/unprocessed-files))
+                          (org-super-agenda-groups nil)))
             (agenda "" ((org-agenda-overriding-header "Anniversaries")
                         (org-agenda-files '("~/org/contacts.org"))
                         (org-agenda-entry-types '(:sexp))
@@ -619,12 +661,12 @@
                  (function my/org-contacts-capture-template)
                  :empty-lines 0)))
 
-(add-hook 'emacs-startup-hook (lambda () (mu4e t)))
-(with-eval-after-load 'mu4e
-  (add-hook 'mu4e-index-updated-hook #'my/alerts-refresh-count))
-(run-with-timer 30 300 #'my/alerts-refresh-count)
+  (add-hook 'emacs-startup-hook (lambda () (mu4e t)))
+  (with-eval-after-load 'mu4e
+    (add-hook 'mu4e-index-updated-hook #'my/alerts-refresh-count))
+  (run-with-timer 30 300 #'my/alerts-refresh-count)
 
-(add-hook 'emacs-startup-hook
-          (lambda ()
-            (org-agenda nil "u")
-            (delete-other-windows)))
+  (add-hook 'emacs-startup-hook
+            (lambda ()
+              (org-agenda nil "u")
+              (delete-other-windows)))
