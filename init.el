@@ -592,10 +592,16 @@
   "Find an entry in all GTD files, including meetings and archives."
   (interactive)
   (org-ql-find
-   (seq-mapcat (lambda (dir)
-                 (when (file-directory-p dir)
-                   (directory-files dir t "\\`[^.#].*\\.org\\'")))
-               (list (my/path :gtd) (my/path :redhat)))))
+   (seq-filter
+    (lambda (file)
+      (with-current-buffer (find-file-noselect file)
+        (org-with-wide-buffer
+         (goto-char (point-min))
+         (re-search-forward org-outline-regexp-bol nil t))))
+    (seq-mapcat (lambda (dir)
+                  (when (file-directory-p dir)
+                    (directory-files dir t "\\`[^.#].*\\.org\\'")))
+                (list (my/path :gtd) (my/path :redhat))))))
 (global-set-key (kbd "C-c s") #'my/org-find)
 
 (use-package orderless
