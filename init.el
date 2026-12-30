@@ -17,6 +17,7 @@
         orderless
         org-contacts
         org-drill
+        org-ql
         org-roam
         org-super-agenda
         pdf-tools         ;; to do not need to compile the epdinfo, install the deps
@@ -539,6 +540,63 @@
                         (org-agenda-prefix-format '((agenda . "  ")))
                         (org-agenda-format-date "%a %d/%m")
                         (org-super-agenda-groups nil))))))))
+
+;; org-ql evaluates its query grammar with dynamic binding, which the
+;; peg library in Emacs 31 rejects. Remove this when upstream fixes it:
+;; https://github.com/alphapapa/org-ql/issues/498
+(with-eval-after-load 'peg
+  (define-advice with-peg-rules (:around (fn rules &rest body) lexical)
+    "Expand under lexical binding, which Emacs 31 requires."
+    (if lexical-binding
+        (apply fn rules body)
+      `(eval '(with-peg-rules ,rules ,@body) t))))
+
+(require 'org-ql-search)
+(require 'org-ql-find)
+
+(add-to-list 'org-agenda-custom-commands
+             '("w" "Weekly review"
+               ((todo "TODO" ((org-agenda-overriding-header "1. To process")
+                              (org-agenda-todo-ignore-scheduled nil)
+                              (org-agenda-files (my/unprocessed-files))
+                              (org-super-agenda-groups nil)))
+                (org-ql-block '(and (level 2)
+                                    (not (todo)) (not (done))
+                                    (parent (heading "Projects"))
+                                    (not (descendants (todo "NEXT" "WAIT"))))
+                              ((org-ql-block-header "2. Projects without NEXT or WAIT")
+                               (org-super-agenda-groups nil)))
+                (org-ql-block '(todo "NEXT")
+                              ((org-ql-block-header "3. NEXT: still true this week?")
+                               (org-super-agenda-groups '((:auto-category t)))))
+                (org-ql-block '(todo "WAIT")
+                              ((org-ql-block-header "4. WAIT: anyone to chase?")
+                               (org-super-agenda-groups nil)))
+                (org-ql-block '(and (todo "TODO")
+                                    (not (scheduled)) (not (deadline))
+                                    (not (category "inbox"))
+                                    (not (ancestors (heading "Someday"))))
+                              ((org-ql-block-header "5. TODO: promote to NEXT?")
+                               (org-super-agenda-groups '((:auto-category t)))))
+                (org-ql-block '(and (todo)
+                                    (or (category "someday")
+                                        (ancestors (heading "Someday"))))
+                              ((org-ql-block-header "6. Someday")
+                               (org-agenda-files (cons mysomeday (org-agenda-files)))
+                               (org-super-agenda-groups nil)))
+                (org-ql-block '(and (done) (parent (heading "Actions")))
+                              ((org-ql-block-header "7. Done: archive")
+                               (org-super-agenda-groups nil))))))
+
+(defun my/org-find ()
+  "Find an entry in all GTD files, including meetings and archives."
+  (interactive)
+  (org-ql-find
+   (seq-mapcat (lambda (dir)
+                 (when (file-directory-p dir)
+                   (directory-files dir t "\\`[^.#].*\\.org\\'")))
+               (list (my/path :gtd) (my/path :redhat)))))
+(global-set-key (kbd "C-c s") #'my/org-find)
 
 (use-package orderless
   :ensure t
