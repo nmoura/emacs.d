@@ -731,6 +731,38 @@
                  (function my/org-contacts-capture-template)
                  :empty-lines 0)))
 
+(use-package org-roam
+  :init
+  (make-directory (expand-file-name "roam" org-directory) t)
+  :custom
+  (org-roam-directory (file-truename (expand-file-name "roam" org-directory)))
+  (org-roam-node-display-template
+   (concat "${title:*} " (propertize "${tags:25}" 'face 'org-tag)))
+  (org-roam-capture-templates
+   '(("d" "Concept" plain "%?"
+      :target (file+head "%<%Y%m%d%H%M%S>-${slug}.org"
+                         "#+title: ${title}\n#+filetags: :concept:\n")
+      :unnarrowed t)
+     ("p" "Paper" plain
+      "- Authors :: %^{Authors}\n- Venue :: %^{Venue and year}\n\n* Problem\n%?\n* Idea\n\n* Evidence\n\n* Limitations\n\n* My questions\n"
+      :target (file+head "%<%Y%m%d%H%M%S>-${slug}.org"
+                         ":PROPERTIES:\n:ROAM_REFS: %^{DOI or URL}\n:END:\n#+title: ${title}\n#+filetags: :paper:\n")
+      :unnarrowed t)))
+  :bind (("C-c n f" . org-roam-node-find)
+         ("C-c n i" . org-roam-node-insert)
+         ("C-c n b" . org-roam-buffer-toggle)
+         ("C-c n s" . my/roam-search))
+  :config
+  (org-roam-db-autosync-mode 1))
+
+(defun my/roam-search (regexp)
+  "Search the full text of all org-roam notes for REGEXP."
+  (interactive "sSearch notes: ")
+  (require 'org-roam)
+  (require 'grep)
+  (grep-compute-defaults)
+  (rgrep regexp "*.org" org-roam-directory))
+
   (add-hook 'emacs-startup-hook (lambda () (mu4e t)))
   (with-eval-after-load 'mu4e
     (add-hook 'mu4e-index-updated-hook #'my/alerts-refresh-count))
