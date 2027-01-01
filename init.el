@@ -500,25 +500,32 @@
   (setq org-agenda-custom-commands
         '(("u" "Super view"
            ((agenda "" ((org-super-agenda-groups
-                         '((:name "Important"
-                                  :priority>= "B"
-                                  :order 0)
-                           (:name "Personal Habits"
+                         '((:name "Personal habits"
                                   :and (:file-path "personal" :habit t)
-                                  :order 20)
-                           (:name "Late tasks"
+                                  :order 4)
+                           (:name "Work habits"
+                                  :and (:file-path "work" :habit t)
+                                  :order 5)
+                           (:name "Overdue"
                                   :deadline past
-                                  :scheduled past
-                                  :order 30)
-                           (:name "Regular for today"
+                                  :order 1)
+                           (:name "Due today"
+                                  :deadline today
+                                  :order 2)
+                           (:name "Important"
+                                  :priority>= "B"
+                                  :order 3)
+                           (:name "Schedule"
                                   :time-grid t
+                                  :order 0)
+                           (:name "Today"
                                   :date today
-                                  :deadline  today
                                   :scheduled today
-                                  :order 40)
-                           (:name "Future"
-                                  :scheduled future
-                                  :order 50)))))
+                                  :scheduled past
+                                  :order 6)
+                           (:name "Upcoming deadlines"
+                                  :deadline future
+                                  :order 7)))))
             (todo "NEXT" ((org-agenda-overriding-header "Next actions")
                           (org-super-agenda-groups '((:auto-category t)))))
             (todo "WAIT" ((org-agenda-overriding-header "Waiting for")
